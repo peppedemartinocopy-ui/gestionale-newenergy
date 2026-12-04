@@ -48,7 +48,8 @@
     b.onclick = async () => { await sb.auth.signOut(); location.reload(); };
     const p = document.createElement('button'); p.id = 'crmPwd'; p.className = 'secondary'; p.textContent = 'Cambia password';
     p.onclick = async () => { const n = prompt('Nuova password (almeno 8 caratteri):'); if (!n) return; if (n.length < 8) return alert('Troppo corta.'); const { error } = await sb.auth.updateUser({ password: n }); alert(error ? 'Non riuscito: ' + error.message : 'Password cambiata.'); };
-    const w = document.createElement('div'); w.style.cssText = 'display:flex;gap:8px;align-items:center'; w.append(document.getElementById('status'), p, b); h.append(w);
+    const who = document.createElement('span'); who.id = 'crmWho'; who.className = 'muted'; who.style.cssText = 'font-size:12px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; who.textContent = email || ''; who.title = email || '';
+    const w = document.createElement('div'); w.style.cssText = 'display:flex;gap:8px;align-items:center'; w.append(who, document.getElementById('status'), p, b); h.append(w);
   }
 
   // ── Lettura dal CRM ─────────────────────────────────────────────────
