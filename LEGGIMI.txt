@@ -1,0 +1,3 @@
+NEW ENERGY V58
+Prezzi commerciali ricavati dal singolo preventivo, con ripartizione proporzionale e riconciliazione al centesimo. Sezione interna nel riepilogo preventivo.
+Estrarre tutti i file e aprire index.html. Prima di aggiornare esportare il backup completo.
