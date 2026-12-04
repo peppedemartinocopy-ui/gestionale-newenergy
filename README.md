@@ -6,11 +6,13 @@ Preventivi e offerte. Base: Gestionale V70 del titolare. Collegato al database d
 - I **clienti** li scrive solo il CRM. Qui si leggono (sola lettura). Nome, telefono, email, comune, archiviato e stato arrivano dal CRM.
 - Il Gestionale scrive solo i **preventivi inviati** (tabella `quotes`) e i loro **PDF** (bucket privato `offerte`).
 - "Segna come inviato" nel foglio preventivo porta il cliente a "Preventivo inviato" nel CRM (lo fa il database, `supabase/preventivi.sql` nel repo del CRM).
-- Listino, ordini e fogli preventivo restano nel browser (localStorage / IndexedDB). I dati solo-offerta del cliente (CF, P.IVA, indirizzi) restano qui.
+- **Tutti i preventivi** (bozze comprese) e i loro PDF/Word stanno su Supabase (`quote-sync.js`): titolare e collaboratori vedono lo stesso archivio da qualunque computer. Numerazione condivisa, controllo di versione contro le sovrascritture, preventivo inviato non più modificabile. Richiede `supabase/preventivi_condivisi.sql` (repo CRM).
+- Listino, ordini e fogli ordine restano nel browser (localStorage / IndexedDB). I dati solo-offerta del cliente (CF, P.IVA, indirizzi) restano qui.
 - Accesso con gli utenti dedicati `…+gestionale@gmail.com` (diversi da quelli del CRM): i permessi li fa rispettare il database.
 
 ## File
 - `index.html` + `data.js`, `energy.js`, `bills.js`, `offer*.js`: l'applicazione.
+- `quote-sync.js`: archivio condiviso dei preventivi.
 - `crm-sync.js`: login, lettura clienti, collegamento dei clienti vecchi (per telefono), invio preventivo.
 - `vendor/`: libreria Supabase.
 

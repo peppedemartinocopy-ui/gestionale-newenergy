@@ -10,6 +10,7 @@
   const EXTRA_KEYS = ['tax', 'vatnum', 'address', 'cap', 'province', 'siteAddress', 'siteCap', 'siteCity', 'siteProvince', 'pec', 'sdi', 'referent'];
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   window.__crmSb = sb;
+  window.__crm = { sb, isOnline: () => online, getContracts: () => crmContracts, fetchAll: (t, c) => fetchAll(t, c) };
   let online = false, lastSig = '', crmContracts = [];
 
   if (!db.clientExtra) db.clientExtra = {};
@@ -88,6 +89,7 @@
       const legacy = db.clients.filter((c) => !c._crm);
       db.clients = crm.map(mapClient).concat(legacy);
       online = true; save();
+      if (window.__qs) { try { await window.__qs.pull(); await window.__qs.pushAll(); } catch (e) { console.warn('Preventivi non sincronizzati:', e); setStatus('Collegato al CRM · preventivi non sincronizzati: ' + (e.message || e)); } }
       setStatus('Collegato al CRM · aggiornato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
       const sig = crm.map((r) => r.id + r.updated_at).join() + contracts.length + legacy.length;
       if (sig !== lastSig) { lastSig = sig; if (!document.querySelector('#clientForm,#back,#jobForm')) render(); }
@@ -116,35 +118,8 @@
 
   // ── Preventivo inviato ──────────────────────────────────────────────
   const remote = (q) => db.quoteRemote[q.id];
-  async function markSent(q) {
-    const c = getClient(q.clientId);
-    if (!online) return alert('Serve la connessione al CRM per segnare il preventivo come inviato.');
-    if (!c || !c._crm) return alert('Questo preventivo è di un cliente non collegato al CRM. Collegalo prima dalla sezione Clienti.');
-    const rec = await offerDocuments(q.id);
-    const pdf = rec.documents.filter((d) => /\.pdf$/i.test(d.name)).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))[0];
-    if (!pdf && !confirm('Non c’è nessun PDF archiviato per questo preventivo: nel CRM si vedranno solo i dati, senza il file.\n\nSegnarlo comunque come inviato?')) return;
-    if (!confirm('Segnare come INVIATO il preventivo ' + q.numberLabel + ' di ' + c.name + '?\nNel CRM il cliente passerà a “Preventivo inviato”.')) return;
-    const rid = (remote(q) && remote(q).id) || uuid();
-    let path = null;
-    if (pdf) {
-      path = c.id + '/' + rid + '.pdf';
-      const up = await sb.storage.from('offerte').upload(path, pdf.file, { upsert: true, contentType: 'application/pdf' });
-      if (up.error) return alert('Caricamento PDF non riuscito: ' + up.error.message);
-    }
-    const t = totals(q);
-    const row = { id: rid, client_id: c.id, code: q.numberLabel, title: q.title || '', amount: Math.round(t.total * 100) / 100, power_kwp: num(q.pvkwp) || null, battery_kwh: num(q.battery) || null, status: 'Inviato', pdf_path: path,
-      summary: { numberLabel: q.numberLabel, date: q.date, code: q.code, righe: (q.rows || []).filter((r) => num(r.qty) > 0).map((r) => ({ desc: r.desc, qty: r.qty, um: r.um })) } };
-    const { error } = await sb.from('quotes').upsert(row);
-    if (error) return alert('Salvataggio non riuscito: ' + error.message);
-    db.quoteRemote[q.id] = { id: rid, status: 'Inviato', sentAt: new Date().toISOString() }; save();
-    render(); patch();
-  }
-  async function cancelSent(q) {
-    if (!confirm('Annullare l’invio del preventivo ' + q.numberLabel + '? Nel CRM risulterà annullato (lo stato del cliente non cambia da solo).')) return;
-    const { error } = await sb.from('quotes').update({ status: 'Annullato' }).eq('id', remote(q).id);
-    if (error) return alert('Non riuscito: ' + error.message);
-    db.quoteRemote[q.id].status = 'Annullato'; save(); render(); patch();
-  }
+  async function markSent(q) { await window.__qs.markSent(q); render(); patch(); }
+  async function cancelSent(q) { await window.__qs.cancelSent(q); render(); patch(); }
 
   // ── Interfaccia: ritocchi dopo ogni disegno della pagina ────────────
   function card(cls, html) { const d = document.createElement('div'); d.className = 'card ' + cls; d.innerHTML = html; return d; }
@@ -179,8 +154,9 @@
       const q = getQuote(selectedQuote);
       if (q) {
         const r = remote(q), sent = r && r.status === 'Inviato';
-        const d = card('crm-send noprint', `<div class="bar"><div><strong>Stato nel CRM:</strong> ${sent ? '<span class="badge">Inviato il ' + new Date(r.sentAt).toLocaleDateString('it-IT') + '</span> <span class="muted">Per modificare, duplica il preventivo.</span>' : r && r.status === 'Annullato' ? '<span class="badge" style="background:#fff1f2;color:#a72d35">Annullato</span>' : '<span class="muted">Bozza · il CRM non lo vede ancora</span>'}</div><div class="row">${sent ? '<button class="danger" id="crmCancel">Annulla invio</button>' : '<button class="action" id="crmSend">Segna come inviato</button>'}</div></div>`);
+        const d = card('crm-send noprint', `<div class="bar"><div><strong>Stato nel CRM:</strong> ${sent ? '<span class="badge">Inviato il ' + new Date(r.sentAt).toLocaleDateString('it-IT') + '</span> <span class="muted">Per modificare, duplica il preventivo.</span>' : r && r.status === 'Annullato' ? '<span class="badge" style="background:#fff1f2;color:#a72d35">Annullato</span>' : '<span class="muted">Bozza · il CRM non lo vede ancora</span>'}${r && r.conflict ? ' <span class="badge" style="background:#fff1f2;color:#a72d35">Modificato da un altro computer</span> <button class="secondary" id="crmTake">Scarica la versione condivisa</button>' : ''}</div><div class="row">${sent ? '<button class="danger" id="crmCancel">Annulla invio</button>' : '<button class="action" id="crmSend">Segna come inviato</button>'}</div></div>`);
         const hb = root.querySelector('.bar'); if (hb) hb.insertAdjacentElement('afterend', d); else root.prepend(d);
+        const tk = d.querySelector('#crmTake'); if (tk) tk.onclick = async () => { await window.__qs.takeRemote(q); render(); patch(); };
         const bs = d.querySelector('#crmSend'), bc = d.querySelector('#crmCancel');
         if (bs) bs.onclick = () => markSent(q).catch((e) => alert('Errore: ' + e.message));
         if (bc) bc.onclick = () => cancelSent(q).catch((e) => alert('Errore: ' + e.message));
