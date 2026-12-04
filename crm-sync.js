@@ -204,6 +204,17 @@
     window.addEventListener('focus', () => sync());
   }
 
+  // Importando un backup (es. quello del titolare) i dati vengono sostituiti: teniamo i collegamenti col CRM
+  // e ricolleghiamo subito i clienti del backup a quelli del CRM (per telefono).
+  const origImport = window.importFullBackup;
+  window.importFullBackup = async function (file) {
+    const keepE = db.clientExtra || {}, keepQ = db.quoteRemote || {};
+    await origImport(file);
+    db.clientExtra = Object.assign({}, keepE, db.clientExtra || {});
+    db.quoteRemote = Object.assign({}, keepQ, db.quoteRemote || {});
+    save(); await sync(); render(); patch();
+  };
+
   (async function boot() {
     const { data } = await sb.auth.getSession();
     if (data.session) start(); else loginView();
