@@ -15,7 +15,7 @@
   const clients = () => db.clients.filter((c) => !c.archived).sort((a, b) => a.name.localeCompare(b.name, 'it'));
   const match = (c, s) => [c.name, c.phone, c.city].join(' ').toLowerCase().includes(s.toLowerCase());
   const steps = (n, labels) => `<div class="row" style="margin:6px 0 16px;gap:8px">${labels.map((l, i) => `<span class="badge" style="${i + 1 === n ? 'background:#3f7a1f;color:#fff' : i + 1 < n ? '' : 'background:#f1f3f5;color:#728195'}">${i + 1}. ${l}</span>`).join('')}</div>`;
-  const clientRows = (list, btnLabel, attr) => list.map((c) => `<tr><td><strong>${esc(c.name)}</strong>${c._crm ? '' : ' <span class="badge" style="background:#fff2df;color:#a8640d">non collegato al CRM</span>'}</td><td>${esc(c.city)}</td><td>${esc(c.phone)}</td><td>${db.quotes.filter((q) => q.clientId === c.id).length}</td><td><button class="action" ${attr}="${c.id}">${btnLabel}</button></td></tr>`).join('') || '<tr><td colspan="5">Nessun cliente trovato. I clienti si creano nel CRM.</td></tr>';
+  const clientRows = (list, btnLabel, attr) => list.map((c) => `<tr><td><strong>${esc(c.name)}</strong>${c._crm ? '' : ' <span class="badge" style="background:#fff2df;color:#a8640d">non collegato al CRM</span>'}</td><td>${esc(c.city)}</td><td>${esc(c.phone)}</td><td>${db.quotes.filter((q) => q.clientId === c.id).length}</td><td><button class="action" ${attr}="${c.id}">${btnLabel}</button></td></tr>`).join('') || '<tr><td colspan="5">Nessun cliente nel Gestionale. Importa un cliente dal CRM.</td></tr>';
   const clientTable = (rowsHtml) => `<div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Comune</th><th>Telefono</th><th>Preventivi</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
 
   // ── Crea preventivo ───────────────────────────────────────────────
@@ -23,12 +23,13 @@
   window.renderEditor = function (root) {
     if (!quoteChooser && getQuote(selectedQuote)) return origEditor(root);
     const cur = getQuote(selectedQuote), recent = db.quotes.slice(-5).reverse();
-    root.innerHTML = `<div class="bar"><div><h1>Crea preventivo</h1><p class="note">Scegli il cliente: il preventivo viene creato per lui e si apre subito.</p></div></div>
+    root.innerHTML = `<div class="bar"><div><h1>Crea preventivo</h1><p class="note">Scegli il cliente: il preventivo viene creato per lui e si apre subito. Se non lo trovi, importalo dal CRM.</p></div><button class="action" id="qImport">+ Importa cliente dal CRM</button></div>
     ${cur ? `<div class="card"><div class="bar"><div><strong>Preventivo in corso:</strong> ${esc(cur.numberLabel)} · ${esc(clientName(getClient(cur.clientId)))}</div><button class="secondary" id="qContinue">Continua questo preventivo</button></div></div>` : ''}
     <div class="card"><h2>Per quale cliente?</h2>${steps(1, ['Scegli il cliente', 'Compila il preventivo', 'Genera l’offerta'])}<input id="qSearch" placeholder="Cerca per nome, telefono o comune" style="width:100%;max-width:460px;margin-bottom:12px" value="${esc(qSearch)}"><div id="qList"></div></div>
     ${recent.length ? `<div class="card"><h2>Preventivi recenti</h2><div class="tablewrap"><table><tbody>${recent.map((q) => `<tr><td><b>${esc(q.numberLabel)}</b></td><td>${esc(clientName(getClient(q.clientId)))}</td><td>${esc(q.title)}</td><td class="money">${money(totals(q).total)}</td><td><button class="secondary" data-q="${q.id}">Apri</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
     const draw = () => { qSearch = root.querySelector('#qSearch').value; root.querySelector('#qList').innerHTML = clientTable(clientRows(clients().filter((c) => match(c, qSearch)), '+ Crea preventivo', 'data-newq')); root.querySelectorAll('[data-newq]').forEach((b) => b.onclick = () => { quoteChooser = false; newQuote(b.dataset.newq); }); };
     root.querySelector('#qSearch').oninput = draw; draw();
+    root.querySelector('#qImport').onclick = () => window.__crm.importDialog();
     const k = root.querySelector('#qContinue'); if (k) k.onclick = () => { quoteChooser = false; view('editor'); };
     root.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { quoteChooser = false; openQuote(b.dataset.q); });
   };
@@ -101,16 +102,17 @@
   window.renderClients = function (root) {
     const base = db.clients.filter((c) => !c.archived), act = activeIds();
     if (!clientsMode) {
-      root.innerHTML = `<div class="bar"><div><h1>Clienti</h1><p class="note">Cosa vuoi vedere?</p></div></div>
+      root.innerHTML = `<div class="bar"><div><h1>Clienti</h1><p class="note">Nel Gestionale ci sono solo i clienti per cui fai un preventivo.</p></div><button class="action" id="cmImport">+ Importa cliente dal CRM</button></div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
-        <button class="card" data-mode="all" style="text-align:left;cursor:pointer;margin:0"><h2 style="margin:0 0 6px">Tutti i clienti</h2><p class="note" style="margin:0 0 14px">Tutti i clienti del CRM, anche quelli senza preventivo.</p><strong style="font-size:30px;color:#3f7a1f">${base.length}</strong></button>
+        <button class="card" data-mode="all" style="text-align:left;cursor:pointer;margin:0"><h2 style="margin:0 0 6px">Tutti i clienti</h2><p class="note" style="margin:0 0 14px">Tutti i clienti presenti nel Gestionale.</p><strong style="font-size:30px;color:#3f7a1f">${base.length}</strong></button>
         <button class="card" data-mode="active" style="text-align:left;cursor:pointer;margin:0"><h2 style="margin:0 0 6px">Clienti attivi</h2><p class="note" style="margin:0 0 14px">Clienti a cui hai già inviato un preventivo.</p><strong style="font-size:30px;color:#3f7a1f">${base.filter((c) => act.has(c.id)).length}</strong></button>
       </div>`;
       root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { clientsMode = b.dataset.mode; search = ''; render(); });
+      root.querySelector('#cmImport').onclick = () => window.__crm.importDialog();
       return;
     }
     const title = clientsMode === 'all' ? 'Tutti i clienti' : 'Clienti attivi';
-    root.innerHTML = `<div class="bar"><div><button class="secondary" id="cmBack">← Scelta clienti</button><h1 style="margin-top:10px">${title}</h1><p class="note">${clientsMode === 'all' ? 'Tutti i clienti del CRM.' : 'Clienti con un preventivo già inviato.'}</p></div><div class="row"><button class="${clientsMode === 'all' ? 'action' : 'secondary'}" data-mode="all">Tutti</button><button class="${clientsMode === 'active' ? 'action' : 'secondary'}" data-mode="active">Attivi</button></div></div><div id="formSlot"></div><div class="card"><input id="clientSearch" placeholder="Cerca per nome, telefono o comune" style="width:100%;max-width:460px" value="${esc(search)}"><div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Comune</th><th>Telefono</th><th>Stato nel CRM</th><th>Preventivi</th><th>Azioni</th></tr></thead><tbody id="clientRows"></tbody></table></div></div>`;
+    root.innerHTML = `<div class="bar"><div><button class="secondary" id="cmBack">← Scelta clienti</button><h1 style="margin-top:10px">${title}</h1><p class="note">${clientsMode === 'all' ? 'Tutti i clienti del CRM.' : 'Clienti con un preventivo già inviato.'}</p></div><div class="row"><button class="secondary" id="cmImport2">+ Importa cliente</button><button class="${clientsMode === 'all' ? 'action' : 'secondary'}" data-mode="all">Tutti</button><button class="${clientsMode === 'active' ? 'action' : 'secondary'}" data-mode="active">Attivi</button></div></div><div id="formSlot"></div><div class="card"><input id="clientSearch" placeholder="Cerca per nome, telefono o comune" style="width:100%;max-width:460px" value="${esc(search)}"><div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Comune</th><th>Telefono</th><th>Stato nel CRM</th><th>Preventivi</th><th>Azioni</th></tr></thead><tbody id="clientRows"></tbody></table></div></div>`;
     const draw = () => {
       const t = ($('#clientSearch').value || '').toLowerCase(); search = $('#clientSearch').value;
       const list = base.filter((c) => (clientsMode === 'all' || act.has(c.id)) && [c.name, c.phone, c.city].join(' ').toLowerCase().includes(t)).sort((a, b) => a.name.localeCompare(b.name, 'it'));
@@ -120,6 +122,7 @@
     };
     $('#clientSearch').oninput = draw; draw();
     $('#cmBack').onclick = () => { clientsMode = ''; render(); };
+    $('#cmImport2').onclick = () => window.__crm.importDialog();
     root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { clientsMode = b.dataset.mode; render(); });
   };
   window.__uiSimplifyRename = rename;

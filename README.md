@@ -3,7 +3,7 @@
 Preventivi e offerte. Base: Gestionale V70 del titolare. Collegato al database del CRM (stesso progetto Supabase).
 
 ## Regole
-- I **clienti** li scrive solo il CRM. Qui si leggono (sola lettura). Nome, telefono, email, comune, archiviato e stato arrivano dal CRM.
+- I **clienti** li scrive solo il CRM. Qui si leggono (sola lettura). Nel Gestionale entrano **solo i clienti per cui si fa un preventivo**: importati a mano (pulsante *Importa cliente dal CRM*) o aperti dal pulsante *Crea preventivo* del CRM (link `?cliente=<id>`). Elenco condiviso nella tabella `gestionale_clients` (`supabase/gestionale_clienti.sql` nel repo del CRM).
 - Il Gestionale scrive solo i **preventivi inviati** (tabella `quotes`) e i loro **PDF** (bucket privato `offerte`).
 - "Segna come inviato" nel foglio preventivo porta il cliente a "Preventivo inviato" nel CRM (lo fa il database, `supabase/preventivi.sql` nel repo del CRM).
 - **Tutti i preventivi** (bozze comprese) e i loro PDF/Word stanno su Supabase (`quote-sync.js`): titolare e collaboratori vedono lo stesso archivio da qualunque computer. Numerazione condivisa, controllo di versione contro le sovrascritture, preventivo inviato non più modificabile. Richiede `supabase/preventivi_condivisi.sql` (repo CRM).

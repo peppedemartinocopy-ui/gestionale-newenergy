@@ -64,40 +64,106 @@
   }
   function migrateLegacy(crm) {
     const legacy = db.clients.filter((c) => !c._crm);
-    if (!legacy.length) return;
+    if (!legacy.length) return [];
     if (!localStorage.getItem(KEY + '_pre_crm')) { try { localStorage.setItem(KEY + '_pre_crm', JSON.stringify(db)); } catch (e) { /* copia non possibile: si prosegue */ } }
-    const byPhone = {};
+    const matched = [], byPhone = {};
     for (const r of crm) { const k = last9(r.phone); if (k.length >= 7) (byPhone[k] = byPhone[k] || []).push(r); }
     for (const c of legacy) {
       const m = byPhone[last9(c.phone)];
       if (m && m.length === 1) {            // un solo cliente con quel telefono: collegamento automatico
         const ex = db.clientExtra[m[0].id] = db.clientExtra[m[0].id] || {};
         for (const k of EXTRA_KEYS) if (c[k] && !ex[k]) ex[k] = c[k];
-        relink(c.id, m[0].id); c._merged = true;
+        relink(c.id, m[0].id); c._merged = true; matched.push(m[0].id);
       }
     }
     db.clients = db.clients.filter((c) => c._crm || !c._merged);
+    return matched;
   }
+  const isUuid = (x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x || ''));
+  async function fetchIn(table, col, ids, cols) {
+    let out = [];
+    for (let k = 0; k < ids.length; k += 100) {
+      const { data, error } = await sb.from(table).select(cols).in(col, ids.slice(k, k + 100));
+      if (error) throw error; out = out.concat(data);
+    }
+    return out;
+  }
+  let allCrm = [], needSql = false;
+  // Nel Gestionale entrano solo i clienti per cui si fa un preventivo: quelli importati, quelli con preventivi e quelli collegati dal vecchio archivio.
   async function sync() {
     try {
+      const [gc, rq] = await Promise.all([
+        fetchAll('gestionale_clients', 'client_id').catch(() => { needSql = true; return []; }),
+        fetchAll('quotes', 'client_id,deleted').catch(() => [])
+      ]);
+      const legacy0 = db.clients.filter((c) => !c._crm);
+      if (legacy0.length) { allCrm = await fetchAll('clients', 'id,name,phone'); const matched = migrateLegacy(allCrm); if (matched.length) await sb.from('gestionale_clients').upsert(matched.map((x) => ({ client_id: x }))); }
+      else allCrm = [];
+      const wanted = new Set(gc.map((x) => x.client_id));
+      rq.filter((x) => !x.deleted).forEach((x) => wanted.add(x.client_id));
+      db.quotes.forEach((q) => { if (isUuid(q.clientId)) wanted.add(q.clientId); });
+      const ids = [...wanted];
       const [crm, contracts] = await Promise.all([
-        fetchAll('clients', 'id,name,phone,email,city,description,status,archived,updated_at'),
-        fetchAll('contracts', 'id,client_id,signed_at,amount,system_type,stage').catch(() => [])
+        fetchIn('clients', 'id', ids, 'id,name,phone,email,city,description,status,archived,updated_at'),
+        fetchIn('contracts', 'client_id', ids, 'id,client_id,signed_at,amount,system_type,stage').catch(() => [])
       ]);
       crmContracts = contracts;
-      migrateLegacy(crm);
       const legacy = db.clients.filter((c) => !c._crm);
       db.clients = crm.map(mapClient).concat(legacy);
       online = true; save();
       if (window.__qs) { try { await window.__qs.pull(); await window.__qs.pushAll(); } catch (e) { console.warn('Preventivi non sincronizzati:', e); setStatus('Collegato al CRM · preventivi non sincronizzati: ' + (e.message || e)); } }
-      setStatus('Collegato al CRM · aggiornato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
-      const sig = crm.map((r) => r.id + r.updated_at).join() + contracts.length + legacy.length;
-      if (sig !== lastSig) { lastSig = sig; if (!document.querySelector('#clientForm,#back,#jobForm')) render(); }
+      setStatus(needSql ? 'Collegato al CRM · manca l’SQL gestionale_clienti.sql su Supabase' : 'Collegato al CRM · aggiornato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
+      const sg = crm.map((r) => r.id + r.updated_at).join() + contracts.length + legacy.length;
+      if (sg !== lastSig) { lastSig = sg; if (!document.querySelector('#clientForm,#back,#jobForm,#crmImport')) render(); }
     } catch (e) {
       online = false; setStatus('Offline: clienti dall’ultimo aggiornamento (' + (e.message || e) + ')');
     }
     patch();
   }
+
+  // ── Importare un cliente dal CRM, a mano o da un link del CRM ───────
+  async function addClient(cid) {
+    const { error } = await sb.from('gestionale_clients').upsert({ client_id: cid });
+    if (error) throw error;
+    await sync();
+    return getClient(cid);
+  }
+  async function importDialog() {
+    if (!online) return alert('Serve la connessione al CRM.');
+    let all;
+    try { all = await fetchAll('clients', 'id,name,phone,city,status,archived'); } catch (e) { return alert('Elenco clienti non disponibile: ' + (e.message || e)); }
+    const have = new Set(db.clients.map((c) => c.id));
+    const o = document.createElement('div'); o.id = 'crmImport';
+    o.style.cssText = 'position:fixed;inset:0;z-index:150;background:#0c223a80;overflow:auto;padding:5vh 15px';
+    o.innerHTML = `<div class="card" style="max-width:760px;margin:auto"><div class="bar"><h2>Importa un cliente dal CRM</h2><button class="secondary" id="ciClose">Chiudi</button></div><p class="note">Scegli il cliente per cui devi fare il preventivo. Nel Gestionale entrano solo i clienti che importi.</p><input id="ciSearch" placeholder="Cerca per nome, telefono o comune" style="width:100%;margin:8px 0 12px"><div class="tablewrap" style="max-height:55vh"><table><tbody id="ciRows"></tbody></table></div></div>`;
+    document.body.append(o);
+    const close = () => o.remove();
+    o.querySelector('#ciClose').onclick = close;
+    const draw = () => {
+      const t = o.querySelector('#ciSearch').value.toLowerCase();
+      const list = all.filter((c) => !have.has(c.id) && !c.archived && [c.name, c.phone, c.city].join(' ').toLowerCase().includes(t)).sort((a, b) => a.name.localeCompare(b.name, 'it')).slice(0, 60);
+      o.querySelector('#ciRows').innerHTML = list.map((c) => `<tr><td><strong>${esc(c.name)}</strong><br><small class="muted">${esc(c.city || '')} · ${esc(c.phone || '')}</small></td><td><span class="badge">${esc(c.status || '')}</span></td><td><button class="secondary" data-imp="${c.id}">Importa</button> <button class="action" data-impq="${c.id}">Importa e crea preventivo</button></td></tr>`).join('') || '<tr><td colspan="3">Nessun cliente da importare con questa ricerca.</td></tr>';
+      const go = async (cid, quote) => {
+        try { const c = await addClient(cid); close(); if (quote && c) await newQuote(cid); else render(); } catch (e) { alert('Importazione non riuscita: ' + (e.message || e)); }
+      };
+      o.querySelectorAll('[data-imp]').forEach((b) => b.onclick = () => go(b.dataset.imp, false));
+      o.querySelectorAll('[data-impq]').forEach((b) => b.onclick = () => go(b.dataset.impq, true));
+    };
+    o.querySelector('#ciSearch').oninput = draw; draw(); o.querySelector('#ciSearch').focus();
+  }
+  async function deepLink() {
+    const cid = new URLSearchParams(location.search).get('cliente');
+    if (!cid) return;
+    history.replaceState(null, '', location.pathname);
+    if (!isUuid(cid)) return;
+    try {
+      const c = await addClient(cid);
+      if (!c) return alert('Cliente non trovato nel CRM.');
+      if (confirm('Creare un nuovo preventivo per ' + c.name + '?')) await newQuote(cid); else { view('clients'); }
+    } catch (e) { alert('Non riesco ad aprire il cliente dal CRM: ' + (e.message || e)); }
+  }
+  window.__crm.importDialog = importDialog;
+  window.__crm.deepLink = deepLink;
 
   // ── Sola lettura dei clienti ────────────────────────────────────────
   function crmOnly() { alert('I clienti si gestiscono dal CRM. Qui puoi solo compilare i dati dell’offerta.'); }
@@ -131,7 +197,7 @@
 
     // clienti vecchi non ancora collegati
     if (root.querySelector('#clientRows') && !root.querySelector('.crm-legacy')) {
-      const legacy = db.clients.filter((c) => !c._crm), crm = db.clients.filter((c) => c._crm).sort((a, b) => a.name.localeCompare(b.name));
+      const legacy = db.clients.filter((c) => !c._crm), crm = allCrm.slice().sort((a, b) => a.name.localeCompare(b.name));
       if (legacy.length) {
         const d = card('crm-legacy', `<h2>Clienti del vecchio archivio da collegare al CRM</h2><p class="note">Non risultano nel CRM (o il telefono corrisponde a più clienti). Scegli il cliente del CRM corrispondente: preventivi e ordini passano a lui. Se non esiste, crealo prima nel CRM.</p><div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Telefono</th><th>Preventivi</th><th>Collega a</th></tr></thead><tbody>${legacy.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${db.quotes.filter((q) => q.clientId === c.id).length}</td><td><select data-l="${c.id}"><option value="">— scegli —</option>${crm.map((x) => `<option value="${x.id}">${esc(x.name)} · ${esc(x.phone)}</option>`).join('')}</select> <button class="secondary" data-link="${c.id}">Collega</button></td></tr>`).join('')}</tbody></table></div>`);
         root.append(d);
@@ -139,7 +205,7 @@
           const old = b.dataset.link, to = d.querySelector('[data-l="' + old + '"]').value; if (!to) return;
           const oc = getClient(old), ex = db.clientExtra[to] = db.clientExtra[to] || {};
           for (const k of EXTRA_KEYS) if (oc[k] && !ex[k]) ex[k] = oc[k];
-          relink(old, to); db.clients = db.clients.filter((c) => c.id !== old); sync().then(() => render());
+          relink(old, to); db.clients = db.clients.filter((c) => c.id !== old); sb.from('gestionale_clients').upsert({ client_id: to }).then(() => sync()).then(() => render());
         });
       }
     }
@@ -176,6 +242,7 @@
     addHeaderButtons(data.session && data.session.user.email);
     obs.observe(document.getElementById('content'), { childList: true, subtree: true });
     await sync(); render(); patch();
+    await deepLink();
     setInterval(() => { if (!document.hidden) sync(); }, 120000);
     window.addEventListener('focus', () => sync());
   }
