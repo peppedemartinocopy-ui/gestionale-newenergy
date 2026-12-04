@@ -180,7 +180,7 @@
       if (q) {
         const r = remote(q), sent = r && r.status === 'Inviato';
         const d = card('crm-send noprint', `<div class="bar"><div><strong>Stato nel CRM:</strong> ${sent ? '<span class="badge">Inviato il ' + new Date(r.sentAt).toLocaleDateString('it-IT') + '</span> <span class="muted">Per modificare, duplica il preventivo.</span>' : r && r.status === 'Annullato' ? '<span class="badge" style="background:#fff1f2;color:#a72d35">Annullato</span>' : '<span class="muted">Bozza · il CRM non lo vede ancora</span>'}</div><div class="row">${sent ? '<button class="danger" id="crmCancel">Annulla invio</button>' : '<button class="action" id="crmSend">Segna come inviato</button>'}</div></div>`);
-        root.prepend(d);
+        const hb = root.querySelector('.bar'); if (hb) hb.insertAdjacentElement('afterend', d); else root.prepend(d);
         const bs = d.querySelector('#crmSend'), bc = d.querySelector('#crmCancel');
         if (bs) bs.onclick = () => markSent(q).catch((e) => alert('Errore: ' + e.message));
         if (bc) bc.onclick = () => cancelSent(q).catch((e) => alert('Errore: ' + e.message));
