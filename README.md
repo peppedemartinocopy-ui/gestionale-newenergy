@@ -1,6 +1,6 @@
 # New Energy · Gestionale
 
-Preventivi e offerte. Collegato al database del CRM (stesso progetto Supabase).
+Preventivi e offerte. Base: Gestionale V70 del titolare. Collegato al database del CRM (stesso progetto Supabase).
 
 ## Regole
 - I **clienti** li scrive solo il CRM. Qui si leggono (sola lettura). Nome, telefono, email, comune, archiviato e stato arrivano dal CRM.
