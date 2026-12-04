@@ -52,3 +52,9 @@
  /* fogli di lavoro: restano scorrevoli ma più leggibili */
  .sheet input,.sheet select{font-size:14px}
 }
+/* Computer: menu a sinistra fisso mentre la pagina scorre */
+@media(min-width:761px){
+ .app{align-items:flex-start}
+ nav{position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto}
+}
+@media print{nav{position:static;height:auto}}
