@@ -21,6 +21,13 @@
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 
   // ── Accesso ─────────────────────────────────────────────────────────
+  // Il Gestionale usa utenti dedicati (…+gestionale@…), diversi da quelli del CRM: i permessi del database dipendono da questo.
+  const WRONG_USER = 'Questo è l’accesso del CRM. Per il Gestionale usa l’utente con “+gestionale” (es. nome+gestionale@gmail.com).';
+  async function allowedUser() {
+    const { data } = await sb.auth.getSession();
+    const em = data.session && data.session.user && data.session.user.email || '';
+    return /\+gestionale@/i.test(em);
+  }
   function loginView(msg) {
     let o = document.getElementById('crmLogin');
     if (!o) { o = document.createElement('div'); o.id = 'crmLogin'; o.style.cssText = 'position:fixed;inset:0;z-index:200;background:#f6f8f5;display:grid;place-items:center;padding:18px'; document.body.append(o); }
@@ -30,6 +37,7 @@
       const f = new FormData(e.target);
       const { error } = await sb.auth.signInWithPassword({ email: String(f.get('email')).trim(), password: String(f.get('password')) });
       if (error) { document.getElementById('crmLoginErr').textContent = 'Email o password non corretti.'; return; }
+      if (!(await allowedUser())) { await sb.auth.signOut(); document.getElementById('crmLoginErr').textContent = WRONG_USER; return; }
       o.remove(); await start();
     };
   }
@@ -111,8 +119,9 @@
       const legacy = db.clients.filter((c) => !c._crm);
       db.clients = crm.map(mapClient).concat(legacy);
       online = true; save();
-      if (window.__qs) { try { await window.__qs.pull(); await window.__qs.pushAll(); } catch (e) { console.warn('Preventivi non sincronizzati:', e); setStatus('Collegato al CRM · preventivi non sincronizzati: ' + (e.message || e)); } }
-      setStatus(needSql ? 'Collegato al CRM · manca l’SQL gestionale_clienti.sql su Supabase' : 'Collegato al CRM · aggiornato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
+      let qsErr = '';
+      if (window.__qs) { try { await window.__qs.pull(); await window.__qs.pushAll(); } catch (e) { console.warn('Preventivi non sincronizzati:', e); qsErr = e.message || String(e); } }
+      if (qsErr) setStatus('Collegato al CRM · preventivi NON sincronizzati: ' + qsErr); else setStatus(needSql ? 'Collegato al CRM · manca l’SQL gestionale_clienti.sql su Supabase' : 'Collegato al CRM · aggiornato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
       const sg = crm.map((r) => r.id + r.updated_at).join() + contracts.length + legacy.length;
       if (sg !== lastSig) { lastSig = sg; if (!document.querySelector('#clientForm,#back,#jobForm,#crmImport')) render(); }
     } catch (e) {
@@ -260,6 +269,7 @@
 
   (async function boot() {
     const { data } = await sb.auth.getSession();
-    if (data.session) start(); else loginView();
+    if (data.session && (await allowedUser())) start();
+    else { if (data.session) { await sb.auth.signOut(); loginView(WRONG_USER); } else loginView(); }
   })();
 })();
