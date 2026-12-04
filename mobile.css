@@ -1,0 +1,54 @@
+/* Telefono: barra in basso con 5 voci, tabelle a schede, tasti grandi */
+#moreBtn,#moreSheet{display:none}
+@media(max-width:760px){
+ body{font-size:15px;-webkit-text-size-adjust:100%}
+ header{padding:8px 12px;gap:8px;flex-wrap:nowrap}
+ header .brand{display:flex;align-items:center;gap:8px;min-width:0}
+ header .brandlogo{height:34px}
+ header .brand small,#crmWho,#crmPwd{display:none}
+ header .brand strong{font-size:17px}
+ header>div:last-child{gap:6px!important;flex:none}
+ #status{font-size:11px;padding:4px 8px;white-space:nowrap;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+ #crmLogout{padding:7px 12px;font-size:13px}
+ main{padding:12px 10px calc(96px + env(safe-area-inset-bottom,0px))}
+ h1{font-size:22px}
+ .card{padding:14px;border-radius:14px}
+ .bar{flex-direction:column;align-items:stretch}
+ .bar>button,.bar>.action{width:100%}
+ .row{gap:10px}.field{min-width:100%}
+ input,select,textarea{font-size:16px;padding:11px}
+ input[type=number]{width:100%}
+ button.action,button.secondary,button.danger{min-height:44px}
+ .summary{grid-template-columns:1fr 1fr}
+ /* barra in basso: solo le voci principali */
+ nav{display:flex;justify-content:space-between;gap:0;padding:5px;overflow:visible}
+ nav button{display:none;flex:1;min-width:0;padding:8px 2px;font-size:10.5px;line-height:1.15;text-align:center;justify-content:center}
+ nav button[data-page=clients],nav button[data-page=quotes],nav button[data-page=editor],nav button[data-page=orders],nav #moreBtn{display:flex}
+ nav button span{white-space:normal}
+ nav button.active{box-shadow:none}
+ #moreBtn{align-items:center;flex-direction:column;gap:3px;border:0;background:transparent;color:#26445c;font-weight:600;border-radius:20px;cursor:pointer}
+ #moreBtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+ #moreSheet{position:fixed;inset:0;z-index:40;background:rgba(15,28,20,.4);align-items:flex-end}
+ #moreSheet.open{display:flex}
+ #moreSheet .sheetbox{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:6px}
+ #moreSheet .sheetbox h3{margin:2px 4px 6px;font-size:15px;color:#586b7c}
+ #moreSheet .sheetbox button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:#f4f7f2;color:#26445c;font-weight:600;font-size:15px;padding:13px 14px;border-radius:12px}
+ #moreSheet .sheetbox button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ /* tabelle semplici -> schede */
+ .tablewrap{overflow:visible}
+ table:not(.sheet){display:block;width:100%}
+ table:not(.sheet) thead{display:none}
+ table:not(.sheet) tbody,table:not(.sheet) tfoot{display:block}
+ table:not(.sheet) tr{display:block;border:1px solid #dfe6dc;border-radius:12px;padding:8px 12px;margin:0 0 10px;background:#fff}
+ table:not(.sheet) td{display:flex;justify-content:space-between;gap:12px;border:0;padding:5px 0;text-align:right;word-break:break-word}
+ table:not(.sheet) td[data-label]:not([data-label=""])::before{content:attr(data-label);color:#63798a;font-size:12px;text-transform:uppercase;letter-spacing:.03em;text-align:left;flex:none;padding-top:2px}
+ table:not(.sheet) td:first-child{font-size:16px;font-weight:700;text-align:left;justify-content:flex-start}
+ table:not(.sheet) td:first-child::before{display:none}
+ table:not(.sheet) td:empty{display:none}
+ table:not(.sheet) td:last-child:has(button){flex-wrap:wrap;justify-content:stretch;gap:8px;padding-top:8px}
+ table:not(.sheet) td:last-child:has(button)::before{display:none}
+ table:not(.sheet) td:last-child button{flex:1 1 40%;white-space:nowrap}
+ table:not(.sheet) tr:hover td{background:transparent}
+ /* fogli di lavoro: restano scorrevoli ma più leggibili */
+ .sheet input,.sheet select{font-size:14px}
+}
